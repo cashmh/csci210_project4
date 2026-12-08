@@ -116,6 +116,17 @@ static int openFifo(int directory, const char *name, int flags)
     return fd;
 }
 
+// A FIFO can exist before its reader has started.
+static int openWriter(int directory, const char *name)
+{
+    int fd = openFifo(directory, name, O_WRONLY | O_NONBLOCK);
+    for (int attempts = 0; fd == -1 && errno == ENXIO && attempts < 200; attempts++) {
+        usleep(25000);
+        fd = openFifo(directory, name, O_WRONLY | O_NONBLOCK);
+    }
+    return fd;
+}
+
 static void terminate(int sig)
 {
     (void)sig;
@@ -157,7 +168,7 @@ static void sendMessage(int directory, const char *user, char *rest)
     strcpy(request.target, target);
     strcpy(request.msg, rest);
 
-    int fd = openFifo(directory, "serverFIFO", O_WRONLY | O_NONBLOCK);
+    int fd = openWriter(directory, "serverFIFO");
     if (fd == -1) {
         perror("sendmsg: serverFIFO");
         return;
